@@ -1,49 +1,78 @@
-﻿using UnityEngine;
+﻿using System.Collections.Generic; // Thêm dòng này để dùng List
+using UnityEngine;
 using UnityEngine.InputSystem;
 
 public class Weapon : MonoBehaviour
 {
-    [Header("References")]
-    [SerializeField] private Animator weaponAnimator;
-    [SerializeField] private GameObject bulletPrefab;
-    [SerializeField] private Transform firePoint;
-    [SerializeField] private LayerMask enemyLayer;
+    [Header("Cài đặt")]
+    public Animator weaponAnimator;
+    public GameObject bulletPrefab;
+    public Transform firePoint;
+    public Collider2D swordCollider; // Collider của lưỡi kiếm (tích chọn Is Trigger)
 
-    [Header("Weapon Stats")]
-    [SerializeField] private float attackRange = 6f;  // Phạm vi tấn công
-    [Min(0.1f)]
-    [SerializeField] private float attackSpeed = 1f;  // 1 = tốc độ gốc, 2 = nhanh gấp đôi, 0.5 = chậm đi một nửa
-    [SerializeField] private float damage = 10f;      // Sát thương
+    [Header("Chỉ số vũ khí")]
+    public float attackRange = 6f;  // Phạm vi tấn công
+    public float attackSpeed = 1f;  // Tốc độ chạy animation đánh
+    public int damage = 10;         // Sát thương (int để khớp với Enemy)
 
     private bool isAttacking;
-    private Character ch;
+    private Character character;
 
-    private void Start()
+    // Danh sách ghi nhớ những kẻ địch đã trúng đòn trong 1 lần vung kiếm
+    private List<Enemy> hitEnemies = new List<Enemy>();
+
+    void Start()
     {
-        ch = GetComponentInParent<Character>();
+        character = GetComponentInParent<Character>();
+
         if (weaponAnimator == null)
+        {
             weaponAnimator = GetComponent<Animator>();
+        }
+
+        if (swordCollider == null)
+        {
+            swordCollider = GetComponent<Collider2D>();
+        }
+
+       
     }
 
-    private void Update()
+    void Update()
     {
-        HandleAttack();
+        CheckAttackInput();
         UpdateAnimation();
     }
 
-    private void HandleAttack()
+    // Kiểm tra người chơi có bấm nút đánh không
+    void CheckAttackInput()
     {
-        Keyboard keyboard = Keyboard.current;
-        Mouse mouse = Mouse.current;
+        bool pressSpace = false;
+        bool pressMouse = false;
 
-        bool keyboardAttack = keyboard != null && keyboard.spaceKey.isPressed;
-        bool mouseAttack = mouse != null && mouse.leftButton.isPressed;
+        if (Keyboard.current != null)
+        {
+            pressSpace = Keyboard.current.spaceKey.isPressed;
+        }
 
-        // Chỉ tấn công khi nhân vật đứng yên
-        isAttacking = (ch == null || !ch.isMoving) && (keyboardAttack || mouseAttack);
+        if (Mouse.current != null)
+        {
+            pressMouse = Mouse.current.leftButton.isPressed;
+        }
+
+        // Chỉ được đánh khi nhân vật đang đứng yên
+        if (character.isMoving == false && (pressSpace || pressMouse))
+        {
+            isAttacking = true;
+        }
+        else
+        {
+            isAttacking = false;
+        }
     }
 
-    private void UpdateAnimation()
+    // Cập nhật animation và tốc độ đánh
+    void UpdateAnimation()
     {
         if (weaponAnimator != null)
         {
@@ -52,44 +81,82 @@ public class Weapon : MonoBehaviour
         }
     }
 
-    // Hàm này được Animation Event gọi tự động khi animation chạy tới đúng frame
+    // Gắn vào Animation Event ở frame BẮT ĐẦU vung kiếm
+    public void StartSwing()
+    {
+        hitEnemies.Clear(); // Xóa danh sách cũ để bắt đầu nhát chém mới
+
+     
+    }
+
+ 
+
+    // Hàm này gắn vào Animation Event để tự động bắn
     public void Shoot()
     {
         if (bulletPrefab == null) return;
 
-        Transform target = FindNearestEnemy();
-        if (target == null) return; // Không có kẻ địch trong tầm đánh thì không bắn
+        // Tìm kẻ địch gần nhất trong tầm đánh
+        GameObject target = FindNearestEnemy();
+        if (target == null) return;
 
-        Vector3 spawnPos = firePoint != null ? firePoint.position : transform.position;
+        // Lấy vị trí bắn đạn
+        Vector3 spawnPos = transform.position;
+        if (firePoint != null)
+        {
+            spawnPos = firePoint.position;
+        }
+
+        // Tạo viên đạn và truyền vị trí địch + sát thương cho nó
         GameObject bulletObj = Instantiate(bulletPrefab, spawnPos, Quaternion.identity);
-
         BullletStaff bullet = bulletObj.GetComponent<BullletStaff>();
+
         if (bullet != null)
         {
-            bullet.Setup(target.position, damage);
+            bullet.Setup(target.transform.position, damage);
         }
     }
 
-    private Transform FindNearestEnemy()
+    // Tìm tất cả đối tượng có Tag "Enemy" và chọn con gần nhất trong tầm đánh
+    GameObject FindNearestEnemy()
     {
-        Collider2D[] enemies = Physics2D.OverlapCircleAll(transform.position, attackRange, enemyLayer);
-        Transform nearest = null;
-        float minDistance = Mathf.Infinity;
+        GameObject[] enemies = GameObject.FindGameObjectsWithTag("Enemy");
+        GameObject nearestEnemy = null;
+        float minDistance = attackRange; // Chỉ tìm những con nằm trong phạm vi attackRange
 
-        foreach (Collider2D enemy in enemies)
+        foreach (GameObject enemy in enemies)
         {
-            float dist = Vector2.Distance(transform.position, enemy.transform.position);
-            if (dist < minDistance)
+            float distance = Vector2.Distance(transform.position, enemy.transform.position);
+
+            if (distance < minDistance)
             {
-                minDistance = dist;
-                nearest = enemy.transform;
+                minDistance = distance;
+                nearestEnemy = enemy;
             }
         }
 
-        return nearest;
+        return nearestEnemy;
     }
 
-    private void OnDrawGizmosSelected()
+    private void OnTriggerEnter2D(Collider2D collision)
+    {
+        if (collision == null) return;
+
+        if (collision.CompareTag("Enemy"))
+        {
+            Enemy enemy = collision.GetComponent<Enemy>();
+
+            // Chỉ trừ máu nếu con Enemy này CHƯA có trong danh sách đã bị chém
+            if (enemy != null && !hitEnemies.Contains(enemy))
+            {
+                hitEnemies.Add(enemy);    // Đánh dấu là đã trúng đòn
+                enemy.TakeDamage(damage); // Trừ máu
+            }
+        }
+    }
+
+    // Vẽ vòng tròn đỏ trong cửa sổ Scene để dễ nhìn phạm vi tấn công
+    void OnDrawGizmosSelected()
     {
         Gizmos.color = Color.red;
         Gizmos.DrawWireSphere(transform.position, attackRange);

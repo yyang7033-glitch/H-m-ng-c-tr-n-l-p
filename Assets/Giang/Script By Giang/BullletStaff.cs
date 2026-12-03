@@ -2,41 +2,53 @@
 
 public class BullletStaff : MonoBehaviour
 {
-    [SerializeField] private float speed = 10f;
-    [SerializeField] private float lifeTime = 3f;
+    public float speed = 10f;
+    public float lifeTime = 3f;
 
-    private float damage;
-    private Vector2 moveDirection;
+    private int damage;
+    private Vector3 moveDirection;
 
-    // Hàm này được Weapon gọi ngay khi sinh ra viên đạn
-    public void Setup(Vector2 targetPosition, float bulletDamage)
+    // Weapon sẽ gọi hàm này ngay khi tạo ra viên đạn
+    public void Setup(Vector3 targetPosition, int bulletDamage)
     {
         damage = bulletDamage;
 
-        // Tính hướng bay từ vị trí đạn tới kẻ địch
-        moveDirection = (targetPosition - (Vector2)transform.position).normalized;
+        // Tính hướng bay từ vị trí đạn đến kẻ địch (chỉ tính trục X, Y)
+        moveDirection = targetPosition - transform.position;
+        moveDirection.z = 0;
+        moveDirection = moveDirection.normalized;
 
-        // Xoay đầu viên đạn theo hướng bay
-        float angle = Mathf.Atan2(moveDirection.y, moveDirection.x) * Mathf.Rad2Deg;
-        transform.rotation = Quaternion.Euler(0, 0, angle);
+        // Xoay đầu mũi tên hướng về kẻ địch
+        if (moveDirection != Vector3.zero)
+        {
+            transform.right = moveDirection;
 
-        // Tự hủy đạn sau một khoảng thời gian để tránh lag game
+          
+        }
+
+        // Tự xóa viên đạn sau vài giây
         Destroy(gameObject, lifeTime);
     }
 
-    private void Update()
+    void Update()
     {
-        transform.position += (Vector3)(moveDirection * speed * Time.deltaTime);
+        // Cho viên đạn bay thẳng theo hướng đã tính
+        transform.position = transform.position + moveDirection * speed * Time.deltaTime;
     }
 
-    private void OnTriggerEnter2D(Collider2D collision)
+    void OnTriggerEnter2D(Collider2D other)
     {
-        if (collision.CompareTag("Enemy"))
+        // Kiểm tra xem có chạm vào đối tượng gắn Tag "Enemy" không
+        if (other.CompareTag("Enemy"))
         {
-            // Gọi hàm trừ máu trên script của kẻ địch (nếu bạn đã tạo)
-            // collision.GetComponent<Enemy>()?.TakeDamage(damage);
-            Debug.Log("Trúng kẻ địch! Gây sát thương: " + damage);
+            // Lấy script Enemy và gọi hàm trừ máu
+            Enemy enemy = other.GetComponent<Enemy>();
+            if (enemy != null)
+            {
+                enemy.TakeDamage(damage);
+            }
 
+            // Xóa viên đạn sau khi trúng địch
             Destroy(gameObject);
         }
     }
