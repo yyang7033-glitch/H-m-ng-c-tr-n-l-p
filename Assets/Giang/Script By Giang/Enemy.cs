@@ -10,36 +10,39 @@ public class Enemy : MonoBehaviour
 
     [Header("AI Di chuyển")]
     public float moveSpeed = 2.5f;
-    public float detectRange = 6f;    // Phạm vi phát hiện Player
-    public float stopDistance = 1f;   // Khoảng cách dừng lại khi áp sát
-    public LayerMask playerLayer;     // Chọn Layer "Player" trong Inspector
+    public float detectRange = 6f;
+    public float stopDistance = 1f;
+    public LayerMask playerLayer;
     public bool facingRight = true;
 
-    [Header("Animation")]
+    [Header("Animation & Weapon")]
     public Animator animator;
+    public Weapon weapon;
     public float dieDelay = 1f;
-
+    public GameObject ItemDrop;
     private bool isDead = false;
 
     void Start()
     {
         hpNow = health;
         if (healthBar != null)
-        {
             healthBar.value = 1f;
-        }
 
         if (animator == null)
-        {
             animator = GetComponentInChildren<Animator>();
-        }
+
+        if (weapon == null)
+            weapon = GetComponentInChildren<Weapon>();
+
+        // Enemy tự quyết định vũ khí của mình sẽ đánh "Player"
+        if (weapon != null)
+            weapon.targetTag = "Player";
     }
 
     void Update()
     {
         if (isDead == true) return;
 
-        // Quét vòng tròn trong phạm vi detectRange xem có đối tượng thuộc Layer "Player" không
         Collider2D playerCol = Physics2D.OverlapCircle(transform.position, detectRange, playerLayer);
 
         if (playerCol != null)
@@ -53,17 +56,25 @@ public class Enemy : MonoBehaviour
             {
                 MoveToPlayer(player);
                 SetMoveAnimation(true);
+                SetWeaponAttack(false);
             }
             else
             {
                 SetMoveAnimation(false);
+                SetWeaponAttack(true); // Vào tầm dừng -> ra lệnh cho vũ khí đánh
             }
         }
         else
         {
-            // Player ra khỏi phạm vi thì đứng yên
             SetMoveAnimation(false);
+            SetWeaponAttack(false);
         }
+    }
+
+    void SetWeaponAttack(bool attacking)
+    {
+        if (weapon != null)
+            weapon.SetAttacking(attacking);
     }
 
     void MoveToPlayer(Transform player)
@@ -75,13 +86,9 @@ public class Enemy : MonoBehaviour
     void FlipToPlayer(Transform player)
     {
         if (player.position.x > transform.position.x && facingRight == false)
-        {
             Flip();
-        }
         else if (player.position.x < transform.position.x && facingRight == true)
-        {
             Flip();
-        }
     }
 
     void Flip()
@@ -95,9 +102,7 @@ public class Enemy : MonoBehaviour
     void SetMoveAnimation(bool moving)
     {
         if (animator != null)
-        {
             animator.SetBool("isMoving", moving);
-        }
     }
 
     public void TakeDamage(int damage)
@@ -105,44 +110,35 @@ public class Enemy : MonoBehaviour
         if (isDead == true) return;
 
         hpNow -= damage;
-        Debug.Log(damage + " damage taken, current HP: " + hpNow + "/" + health);
         if (healthBar != null)
-        {
             healthBar.value = hpNow / health;
-        }
 
         if (hpNow <= 0)
-        {
             Die();
-        }
     }
 
     private void Die()
     {
         isDead = true;
         SetMoveAnimation(false);
+        SetWeaponAttack(false); // Chết thì dừng tấn công ngay
         gameObject.tag = "Untagged";
 
         if (animator != null)
-        {
             animator.SetTrigger("die");
-        }
 
         Collider2D col = GetComponent<Collider2D>();
         if (col != null)
-        {
             col.enabled = false;
-        }
 
         if (healthBar != null)
-        {
             healthBar.gameObject.SetActive(false);
-        }
+
+        Instantiate(ItemDrop, transform.position, Quaternion.identity);
 
         Destroy(gameObject, dieDelay);
     }
 
-    // Vẽ vòng tròn trong Scene: Vàng = tầm phát hiện, Đỏ = tầm dừng lại
     void OnDrawGizmosSelected()
     {
         Gizmos.color = Color.yellow;

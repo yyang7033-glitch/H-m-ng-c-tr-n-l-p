@@ -1,6 +1,5 @@
-﻿using System.Collections.Generic; // Thêm dòng này để dùng List
+﻿using System.Collections.Generic;
 using UnityEngine;
-using UnityEngine.InputSystem;
 
 public class Weapon : MonoBehaviour
 {
@@ -8,71 +7,29 @@ public class Weapon : MonoBehaviour
     public Animator weaponAnimator;
     public GameObject bulletPrefab;
     public Transform firePoint;
-    public Collider2D swordCollider; // Collider của lưỡi kiếm (tích chọn Is Trigger)
+    public Collider2D swordCollider;
 
     [Header("Chỉ số vũ khí")]
     public float attackRange = 6f;  // Phạm vi tấn công
     public float attackSpeed = 1f;  // Tốc độ chạy animation đánh
-    public int damage = 10;         // Sát thương (int để khớp với Enemy)
+    public int damage = 10;         // Sát thương
 
-    private bool isAttacking;
-    private Character character;
+    // Chủ nhân (Character hoặc Enemy) sẽ tự truyền 2 thông số này xuống
+    [HideInInspector] public string targetTag = "Enemy";
+    private bool isAttacking = false;
 
-    // Danh sách ghi nhớ những kẻ địch đã trúng đòn trong 1 lần vung kiếm
-    private List<Enemy> hitEnemies = new List<Enemy>();
+    private List<GameObject> hitTargets = new List<GameObject>();
 
     void Start()
     {
-        character = GetComponentInParent<Character>();
-
         if (weaponAnimator == null)
-        {
             weaponAnimator = GetComponent<Animator>();
-        }
 
         if (swordCollider == null)
-        {
             swordCollider = GetComponent<Collider2D>();
-        }
-
-       
     }
 
     void Update()
-    {
-        CheckAttackInput();
-        UpdateAnimation();
-    }
-
-    // Kiểm tra người chơi có bấm nút đánh không
-    void CheckAttackInput()
-    {
-        bool pressSpace = false;
-        bool pressMouse = false;
-
-        if (Keyboard.current != null)
-        {
-            pressSpace = Keyboard.current.spaceKey.isPressed;
-        }
-
-        if (Mouse.current != null)
-        {
-            pressMouse = Mouse.current.leftButton.isPressed;
-        }
-
-        // Chỉ được đánh khi nhân vật đang đứng yên
-        if (character.isMoving == false && (pressSpace || pressMouse))
-        {
-            isAttacking = true;
-        }
-        else
-        {
-            isAttacking = false;
-        }
-    }
-
-    // Cập nhật animation và tốc độ đánh
-    void UpdateAnimation()
     {
         if (weaponAnimator != null)
         {
@@ -81,81 +38,68 @@ public class Weapon : MonoBehaviour
         }
     }
 
-    // Gắn vào Animation Event ở frame BẮT ĐẦU vung kiếm
-    public void StartSwing()
+    // Character và Enemy gọi hàm này để bật/tắt tấn công
+    public void SetAttacking(bool attacking)
     {
-        hitEnemies.Clear(); // Xóa danh sách cũ để bắt đầu nhát chém mới
-
-     
+        isAttacking = attacking;
     }
 
- 
+    // Animation Event ở frame bắt đầu vung kiếm
+    public void StartSwing()
+    {
+        hitTargets.Clear();
+    }
 
-    // Hàm này gắn vào Animation Event để tự động bắn
+    // Animation Event để bắn đạn
     public void Shoot()
     {
         if (bulletPrefab == null) return;
 
-        // Tìm kẻ địch gần nhất trong tầm đánh
-        GameObject target = FindNearestEnemy();
+        GameObject target = FindNearestTarget();
         if (target == null) return;
 
-        // Lấy vị trí bắn đạn
-        Vector3 spawnPos = transform.position;
-        if (firePoint != null)
-        {
-            spawnPos = firePoint.position;
-        }
-
-        // Tạo viên đạn và truyền vị trí địch + sát thương cho nó
+        Vector3 spawnPos = firePoint != null ? firePoint.position : transform.position;
         GameObject bulletObj = Instantiate(bulletPrefab, spawnPos, Quaternion.identity);
-        BullletStaff bullet = bulletObj.GetComponent<BullletStaff>();
 
+        BullletStaff bullet = bulletObj.GetComponent<BullletStaff>();
         if (bullet != null)
         {
-            bullet.Setup(target.transform.position, damage);
+            bullet.Setup(target.transform.position, damage, targetTag);
         }
     }
 
-    // Tìm tất cả đối tượng có Tag "Enemy" và chọn con gần nhất trong tầm đánh
-    GameObject FindNearestEnemy()
+    GameObject FindNearestTarget()
     {
-        GameObject[] enemies = GameObject.FindGameObjectsWithTag("Enemy");
-        GameObject nearestEnemy = null;
-        float minDistance = attackRange; // Chỉ tìm những con nằm trong phạm vi attackRange
+        GameObject[] targets = GameObject.FindGameObjectsWithTag(targetTag);
+        GameObject nearestTarget = null;
+        float minDistance = attackRange;
 
-        foreach (GameObject enemy in enemies)
+        foreach (GameObject target in targets)
         {
-            float distance = Vector2.Distance(transform.position, enemy.transform.position);
-
+            float distance = Vector2.Distance(transform.position, target.transform.position);
             if (distance < minDistance)
             {
                 minDistance = distance;
-                nearestEnemy = enemy;
+                nearestTarget = target;
             }
         }
 
-        return nearestEnemy;
+        return nearestTarget;
     }
 
     private void OnTriggerEnter2D(Collider2D collision)
     {
         if (collision == null) return;
 
-        if (collision.CompareTag("Enemy"))
+        if (collision.CompareTag(targetTag) && !hitTargets.Contains(collision.gameObject))
         {
-            Enemy enemy = collision.GetComponent<Enemy>();
+            hitTargets.Add(collision.gameObject);
 
-            // Chỉ trừ máu nếu con Enemy này CHƯA có trong danh sách đã bị chém
-            if (enemy != null && !hitEnemies.Contains(enemy))
-            {
-                hitEnemies.Add(enemy);    // Đánh dấu là đã trúng đòn
-                enemy.TakeDamage(damage); // Trừ máu
-            }
+            // Tự gọi hàm TakeDamage(damage) trên bất kỳ script nào gắn ở mục tiêu
+            collision.SendMessage("TakeDamage", damage, SendMessageOptions.DontRequireReceiver);
         }
     }
 
-    // Vẽ vòng tròn đỏ trong cửa sổ Scene để dễ nhìn phạm vi tấn công
     void OnDrawGizmosSelected()
     {
         Gizmos.color = Color.red;
