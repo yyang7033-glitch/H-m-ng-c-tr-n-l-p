@@ -9,7 +9,7 @@ EditorBuildSettings:
     path: Assets/Giang/SceneByGiang.unity
     guid: 6c15334c9d24199448be998ebb46931f
   - enabled: 1
-    path: "Assets/Th\u1EA3o/ham nguc.unity"
+    path: "Assets/Tha\u0309o/ham nguc.unity"
     guid: 511ea7539c37bfc4cae11faca86f6892
   m_configObjects:
     com.unity.dt.app-ui: {fileID: 11400000, guid: 1b1c20d82303e4b5781c3ef50ac1449f, type: 2}
