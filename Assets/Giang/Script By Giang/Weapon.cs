@@ -1,49 +1,35 @@
-﻿using UnityEngine;
-using UnityEngine.InputSystem;
+﻿using System.Collections.Generic;
+using UnityEngine;
 
 public class Weapon : MonoBehaviour
 {
-    [Header("References")]
-    [SerializeField] private Animator weaponAnimator;
-    [SerializeField] private GameObject bulletPrefab;
-    [SerializeField] private Transform firePoint;
-    [SerializeField] private LayerMask enemyLayer;
+    [Header("Cài đặt")]
+    public Animator weaponAnimator;
+    public GameObject bulletPrefab;
+    public Transform firePoint;
+    public Collider2D swordCollider;
 
-    [Header("Weapon Stats")]
-    [SerializeField] private float attackRange = 6f;  // Phạm vi tấn công
-    [Min(0.1f)]
-    [SerializeField] private float attackSpeed = 1f;  // 1 = tốc độ gốc, 2 = nhanh gấp đôi, 0.5 = chậm đi một nửa
-    [SerializeField] private float damage = 10f;      // Sát thương
+    [Header("Chỉ số vũ khí")]
+    public float attackRange = 6f;  // Phạm vi tấn công
+    public float attackSpeed = 1f;  // Tốc độ chạy animation đánh
+    public int damage = 10;         // Sát thương
 
-    private bool isAttacking;
-    private Character ch;
+    // Chủ nhân (Character hoặc Enemy) sẽ tự truyền 2 thông số này xuống
+    [HideInInspector] public string targetTag = "Enemy";
+    private bool isAttacking = false;
 
-    private void Start()
+    private List<GameObject> hitTargets = new List<GameObject>();
+
+    void Start()
     {
-        ch = GetComponentInParent<Character>();
         if (weaponAnimator == null)
             weaponAnimator = GetComponent<Animator>();
+
+        if (swordCollider == null)
+            swordCollider = GetComponent<Collider2D>();
     }
 
-    private void Update()
-    {
-        HandleAttack();
-        UpdateAnimation();
-    }
-
-    private void HandleAttack()
-    {
-        Keyboard keyboard = Keyboard.current;
-        Mouse mouse = Mouse.current;
-
-        bool keyboardAttack = keyboard != null && keyboard.spaceKey.isPressed;
-        bool mouseAttack = mouse != null && mouse.leftButton.isPressed;
-
-        // Chỉ tấn công khi nhân vật đứng yên
-        isAttacking = (ch == null || !ch.isMoving) && (keyboardAttack || mouseAttack);
-    }
-
-    private void UpdateAnimation()
+    void Update()
     {
         if (weaponAnimator != null)
         {
@@ -52,13 +38,25 @@ public class Weapon : MonoBehaviour
         }
     }
 
-    // Hàm này được Animation Event gọi tự động khi animation chạy tới đúng frame
+    // Character và Enemy gọi hàm này để bật/tắt tấn công
+    public void SetAttacking(bool attacking)
+    {
+        isAttacking = attacking;
+    }
+
+    // Animation Event ở frame bắt đầu vung kiếm
+    public void StartSwing()
+    {
+        hitTargets.Clear();
+    }
+
+    // Animation Event để bắn đạn
     public void Shoot()
     {
         if (bulletPrefab == null) return;
 
-        Transform target = FindNearestEnemy();
-        if (target == null) return; // Không có kẻ địch trong tầm đánh thì không bắn
+        GameObject target = FindNearestTarget();
+        if (target == null) return;
 
         Vector3 spawnPos = firePoint != null ? firePoint.position : transform.position;
         GameObject bulletObj = Instantiate(bulletPrefab, spawnPos, Quaternion.identity);
@@ -66,30 +64,43 @@ public class Weapon : MonoBehaviour
         BullletStaff bullet = bulletObj.GetComponent<BullletStaff>();
         if (bullet != null)
         {
-            bullet.Setup(target.position, damage);
+            bullet.Setup(target.transform.position, damage, targetTag);
         }
     }
 
-    private Transform FindNearestEnemy()
+    GameObject FindNearestTarget()
     {
-        Collider2D[] enemies = Physics2D.OverlapCircleAll(transform.position, attackRange, enemyLayer);
-        Transform nearest = null;
-        float minDistance = Mathf.Infinity;
+        GameObject[] targets = GameObject.FindGameObjectsWithTag(targetTag);
+        GameObject nearestTarget = null;
+        float minDistance = attackRange;
 
-        foreach (Collider2D enemy in enemies)
+        foreach (GameObject target in targets)
         {
-            float dist = Vector2.Distance(transform.position, enemy.transform.position);
-            if (dist < minDistance)
+            float distance = Vector2.Distance(transform.position, target.transform.position);
+            if (distance < minDistance)
             {
-                minDistance = dist;
-                nearest = enemy.transform;
+                minDistance = distance;
+                nearestTarget = target;
             }
         }
 
-        return nearest;
+        return nearestTarget;
     }
 
-    private void OnDrawGizmosSelected()
+    private void OnTriggerEnter2D(Collider2D collision)
+    {
+        if (collision == null) return;
+
+        if (collision.CompareTag(targetTag) && !hitTargets.Contains(collision.gameObject))
+        {
+            hitTargets.Add(collision.gameObject);
+
+            // Tự gọi hàm TakeDamage(damage) trên bất kỳ script nào gắn ở mục tiêu
+            collision.SendMessage("TakeDamage", damage, SendMessageOptions.DontRequireReceiver);
+        }
+    }
+
+    void OnDrawGizmosSelected()
     {
         Gizmos.color = Color.red;
         Gizmos.DrawWireSphere(transform.position, attackRange);
