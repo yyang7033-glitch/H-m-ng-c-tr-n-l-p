@@ -423,7 +423,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 236512481e5102641b9b7e76b7141e28, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Enemy
-  health: 500
+  health: 50
   hpNow: 0
   healthBar: {fileID: 1263393636342291049}
   moveSpeed: 1.4
